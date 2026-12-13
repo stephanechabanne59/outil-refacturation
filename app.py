@@ -11,6 +11,10 @@ from refacturation import (
     detecter_format, generer_excel_gl, generer_excel_recap, lire_excel,
     lire_gl, lire_totaux_comptes, recap_gl_par_compte, recap_par_client,
 )
+from traitement_excel import (
+    FORMATS_SORTIE, apercu, convertir, lire_feuille, lister_feuilles,
+    nom_fichier_sortie, parser_renommages, transformer,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-cle-locale-outil-refacturation")
@@ -21,6 +25,8 @@ DOSSIER_TRAVAIL.mkdir(exist_ok=True)
 
 RESULTATS = {}
 FICHIERS_EN_ATTENTE = {}
+EXPLORATEUR_FICHIERS = {}
+EXPLORATEUR_SORTIES = {}
 
 EXTENSIONS_AUTORISEES = {".xlsx", ".xls"}
 
@@ -153,6 +159,122 @@ def download(token):
     return send_file(
         chemin, as_attachment=True, download_name="recapitulatif-refacturation.xlsx"
     )
+
+
+def _lire_ligne_entetes(formulaire):
+    brut = formulaire.get("ligne_entetes", "").strip()
+    return int(brut) if brut else None
+
+
+def _donnees_explorateur(token):
+    donnees = EXPLORATEUR_FICHIERS.get(token)
+    if donnees is None or not donnees["chemin"].exists():
+        return None
+    return donnees
+
+
+@app.route("/explorateur")
+def explorateur():
+    return render_template("explorateur.html")
+
+
+@app.route("/explorateur/upload", methods=["POST"])
+def explorateur_upload():
+    fichier = request.files.get("fichier")
+    if fichier is None or fichier.filename == "":
+        flash("Aucun fichier sélectionné.")
+        return redirect(url_for("explorateur"))
+    extension = Path(fichier.filename).suffix.lower()
+    if extension not in EXTENSIONS_AUTORISEES:
+        flash("Format non supporté : choisissez un fichier .xlsx ou .xls.")
+        return redirect(url_for("explorateur"))
+    entree = DOSSIER_TRAVAIL / f"explorateur-{uuid.uuid4().hex}{extension}"
+    fichier.save(entree)
+    token = uuid.uuid4().hex
+    try:
+        feuilles = lister_feuilles(entree)
+    except Exception as exc:
+        entree.unlink(missing_ok=True)
+        flash(f"Impossible de lire le fichier : {exc}")
+        return redirect(url_for("explorateur"))
+    EXPLORATEUR_FICHIERS[token] = {"chemin": entree, "nom": fichier.filename}
+    return render_template(
+        "explorateur_feuilles.html", token=token, nom_fichier=fichier.filename,
+        feuilles=feuilles,
+    )
+
+
+@app.route("/explorateur/feuille", methods=["POST"])
+def explorateur_feuille():
+    token = request.form.get("token", "")
+    donnees = _donnees_explorateur(token)
+    if donnees is None:
+        flash("Le fichier chargé n'est plus disponible, recommencez.")
+        return redirect(url_for("explorateur"))
+    feuille = request.form.get("feuille", "")
+    try:
+        ligne_entetes = _lire_ligne_entetes(request.form)
+        df = lire_feuille(donnees["chemin"], feuille, ligne_entetes=ligne_entetes)
+    except Exception as exc:
+        flash(f"Impossible de lire la feuille : {exc}")
+        return redirect(url_for("explorateur"))
+    colonnes, lignes = apercu(df)
+    return render_template(
+        "explorateur_feuille.html", token=token, feuille=feuille,
+        ligne_entetes=request.form.get("ligne_entetes", ""),
+        nom_fichier=donnees["nom"], nb_lignes=len(df), nb_colonnes=len(df.columns),
+        colonnes=colonnes, lignes=lignes, formats=FORMATS_SORTIE,
+    )
+
+
+@app.route("/explorateur/traiter", methods=["POST"])
+def explorateur_traiter():
+    token = request.form.get("token", "")
+    donnees = _donnees_explorateur(token)
+    if donnees is None:
+        flash("Le fichier chargé n'est plus disponible, recommencez.")
+        return redirect(url_for("explorateur"))
+    feuille = request.form.get("feuille", "")
+    format_sortie = request.form.get("format_sortie", "xlsx")
+    if format_sortie not in FORMATS_SORTIE:
+        format_sortie = "xlsx"
+    try:
+        ligne_entetes = _lire_ligne_entetes(request.form)
+        df = lire_feuille(donnees["chemin"], feuille, ligne_entetes=ligne_entetes)
+        resultat = transformer(
+            df,
+            renommages=parser_renommages(request.form.get("renommages", "")),
+            garder=request.form.getlist("garder") or None,
+            remplir_vides=request.form.get("remplir_vides", "").strip() or None,
+            supprimer_doublons=request.form.get("supprimer_doublons") == "on",
+        )
+        contenu = convertir(resultat, format_sortie)
+    except Exception as exc:
+        flash(f"Impossible de traiter la feuille : {exc}")
+        return redirect(url_for("explorateur"))
+    sortie = DOSSIER_TRAVAIL / f"sortie-{uuid.uuid4().hex}.{format_sortie}"
+    sortie.write_bytes(contenu)
+    token_sortie = uuid.uuid4().hex
+    EXPLORATEUR_SORTIES[token_sortie] = (
+        sortie, nom_fichier_sortie(donnees["nom"], format_sortie)
+    )
+    colonnes, lignes = apercu(resultat)
+    return render_template(
+        "explorateur_resultat.html", token=token_sortie, feuille=feuille,
+        nom_fichier=nom_fichier_sortie(donnees["nom"], format_sortie),
+        format_sortie=format_sortie, nb_lignes=len(resultat),
+        nb_colonnes=len(resultat.columns), colonnes=colonnes, lignes=lignes,
+    )
+
+
+@app.route("/explorateur/download/<token>")
+def explorateur_download(token):
+    entree = EXPLORATEUR_SORTIES.pop(token, None)
+    if entree is None or not entree[0].exists():
+        flash("Le fichier demandé n'est plus disponible.")
+        return redirect(url_for("explorateur"))
+    chemin, nom = entree
+    return send_file(chemin, as_attachment=True, download_name=nom)
 
 
 if __name__ == "__main__":

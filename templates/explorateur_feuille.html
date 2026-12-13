@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Aperçu — {{ feuille }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1100px; margin: 40px auto; padding: 0 16px; }
+    h1 { color: #1f3864; }
+    table { border-collapse: collapse; margin: 20px 0; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; white-space: nowrap; }
+    th { background: #d9e1f2; }
+    form { border: 1px solid #ccc; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+    fieldset { border: 1px solid #ddd; border-radius: 6px; margin-bottom: 14px; }
+    textarea { width: 100%; box-sizing: border-box; }
+    button { background: #1f3864; color: #fff; border: 0; padding: 10px 18px; border-radius: 6px; cursor: pointer; }
+    button:hover { background: #2e4d8f; }
+    .aide { color: #555; font-size: 0.9em; }
+    .colonnes label { display: inline-block; margin-right: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Aperçu de « {{ feuille }} » ({{ nom_fichier }})</h1>
+  <p>{{ nb_lignes }} ligne(s), {{ nb_colonnes }} colonne(s) — aperçu des 50 premières lignes.</p>
+  <table>
+    <thead>
+      <tr>{% for colonne in colonnes %}<th>{{ colonne }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for ligne in lignes %}
+      <tr>{% for valeur in ligne %}<td>{{ valeur }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('explorateur_traiter') }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <input type="hidden" name="feuille" value="{{ feuille }}">
+    <input type="hidden" name="ligne_entetes" value="{{ ligne_entetes }}">
+    <fieldset>
+      <legend>Colonnes à conserver (tout garder si aucune cochée)</legend>
+      <div class="colonnes">
+        <label><input type="checkbox" id="tout" checked onclick="document.querySelectorAll('input[name=garder]').forEach(c => c.checked = this.checked)"> Tout</label>
+        {% for colonne in colonnes %}
+        <label><input type="checkbox" name="garder" value="{{ colonne }}" checked> {{ colonne }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Renommer des colonnes</legend>
+      <p class="aide">Un renommage par ligne, au format <code>Ancien nom = Nouveau nom</code>.</p>
+      <textarea name="renommages" rows="3" placeholder="Client = Nom du client"></textarea>
+    </fieldset>
+    <fieldset>
+      <legend>Autres traitements</legend>
+      <p>
+        <label for="remplir_vides">Remplir les valeurs vides avec :</label>
+        <input type="text" id="remplir_vides" name="remplir_vides" style="width: 160px;">
+      </p>
+      <p><label><input type="checkbox" name="supprimer_doublons"> Supprimer les lignes en double</label></p>
+    </fieldset>
+    <p>
+      <label for="format_sortie">Format de sortie :</label>
+      <select id="format_sortie" name="format_sortie">
+        {% for format in formats %}
+        <option value="{{ format }}" {% if format == "xlsx" %}selected{% endif %}>{{ format }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    <p><button type="submit">Appliquer et générer le fichier</button></p>
+  </form>
+  <p><a href="{{ url_for('explorateur') }}">Charger un autre fichier</a></p>
+</body>
+</html>

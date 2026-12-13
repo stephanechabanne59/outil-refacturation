@@ -54,6 +54,21 @@ en-têtes souvent en ligne 4), l'outil affiche d'abord la liste des lignes
 fichier avec deux feuilles : `Récap par compte` (comptes cochés uniquement : nb d'écritures,
 total débit, total crédit, solde final) et `Écritures` (détail des écritures correspondantes).
 
+## Explorateur Excel (aperçu, transformation, conversion)
+
+Depuis la page d'accueil, le lien « explorateur Excel » (ou l'URL
+http://127.0.0.1:5000/explorateur) ouvre une interface générique pour tout fichier
+`.xlsx`/`.xls` :
+
+1. Déposez le fichier : la liste des feuilles s'affiche (nombre de lignes et de colonnes).
+2. Choisissez une feuille et éventuellement la ligne des en-têtes, puis visualisez
+   l'aperçu (50 premières lignes).
+3. Appliquez des traitements : ne garder que certaines colonnes, renommer des colonnes
+   (une par ligne, format `Ancien nom = Nouveau nom`), remplir les valeurs vides,
+   supprimer les doublons.
+4. Choisissez le format de sortie (`.xlsx`, `.csv` en UTF-8 avec point-virgule, ou
+   `.json`) et téléchargez le fichier transformé.
+
 ## Tests
 
 ```bash
