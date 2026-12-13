@@ -19,6 +19,10 @@ Puis ouvrir http://127.0.0.1:5000, déposer le fichier Excel et télécharger le
 
 ## Format du fichier Excel attendu
 
+La ligne d'en-têtes est détectée automatiquement (par défaut, la première ligne contenant
+au moins deux colonnes reconnues parmi les 15 premières lignes). Si besoin, vous pouvez
+forcer la ligne des en-têtes dans le formulaire (ex : `4` si les intitulés sont en ligne 4).
+
 Les en-têtes sont détectés automatiquement (accents et casse ignorés). Colonnes reconnues :
 
 | Champ | Exemples d'en-têtes reconnus |
@@ -41,6 +45,14 @@ Règles de calcul :
 ## Résultat
 
 Le fichier Excel généré contient trois feuilles : `Récap par client`, `Récap par mois` et `Détail`.
+
+## Format grand livre comptable (Cegid)
+
+Si le fichier est un export de grand livre (colonnes `Débit`, `Crédit`, `Solde` détectées,
+en-têtes souvent en ligne 4), l'outil affiche d'abord la liste des lignes
+« Total compte … » avec une **case à cocher par compte**. Après validation, il produit un
+fichier avec deux feuilles : `Récap par compte` (comptes cochés uniquement : nb d'écritures,
+total débit, total crédit, solde final) et `Écritures` (détail des écritures correspondantes).
 
 ## Tests
 
