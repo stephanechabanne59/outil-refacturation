@@ -194,6 +194,40 @@ def lire_gl(chemin, ligne_entetes=None):
     return out
 
 
+def lire_totaux_comptes(chemin, ligne_entetes=None):
+    df = _lire_avec_entetes(chemin, ligne_entetes)
+    mapping = detecter_colonnes(df)
+    requis = ["date", "journal", "description", "debit", "credit", "solde"]
+    manquants = [c for c in requis if c not in mapping]
+    if manquants:
+        raise ValueError(
+            "Format grand livre incomplet, colonnes manquantes : "
+            + ", ".join(manquants)
+        )
+    totaux = []
+    compte = None
+    libelle_compte = None
+    for _, r in df.iterrows():
+        journal = r[mapping["journal"]]
+        libelle = r[mapping["description"]]
+        if pd.notna(journal) and pd.isna(r[mapping["date"]]) and str(journal).replace(" ", "").isdigit():
+            compte = str(journal).strip()
+            libelle_compte = str(libelle).strip() if pd.notna(libelle) else ""
+            continue
+        if pd.notna(libelle) and str(libelle).strip().lower().startswith("total compte"):
+            totaux.append({
+                "compte": compte,
+                "libelle_compte": libelle_compte,
+                "total_debit": pd.to_numeric(r[mapping["debit"]], errors="coerce"),
+                "total_credit": pd.to_numeric(r[mapping["credit"]], errors="coerce"),
+                "solde": pd.to_numeric(r[mapping["solde"]], errors="coerce"),
+            })
+    out = pd.DataFrame(totaux)
+    if out.empty:
+        raise ValueError("Aucune ligne « Total compte » trouvée dans le fichier.")
+    return out
+
+
 def recap_gl_par_compte(df):
     return (
         df.groupby(["compte", "libelle_compte"], dropna=False)

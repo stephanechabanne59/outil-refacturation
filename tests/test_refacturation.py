@@ -6,7 +6,8 @@ import pytest
 from app import app
 from refacturation import (
     detecter_colonnes, detecter_format, generer_excel_gl, generer_excel_recap,
-    lire_excel, lire_gl, recap_gl_par_compte, recap_par_client, recap_par_mois,
+    lire_excel, lire_gl, lire_totaux_comptes, recap_gl_par_compte,
+    recap_par_client, recap_par_mois,
 )
 
 
@@ -23,6 +24,7 @@ def fichier_gl(tmp_path):
         [None, None, None, "Total compte 60220100", None, None, None, None, None, 390.54, None, None, 390.54],
         [None, None, "70621000", "VENTES PRESTATIONS", None, None, None, None, None, None, None, 1000.0, -1000.0],
         [None, "31/10/26", "VE  001", "REFAC PRESTATION 10/26", "45/10", None, None, None, None, None, None, 1000.0, -1000.0],
+        [None, None, None, "Total compte 70621000", None, None, None, None, None, None, None, 1000.0, -1000.0],
         [None, None, None, "TOTAL GENERAL", None, None, None, None, None, 390.54, None, 1000.0, -609.46],
     ])
     chemin = tmp_path / "gl.xlsx"
@@ -63,6 +65,14 @@ def test_generer_excel_gl(fichier_gl, tmp_path):
     assert "Écritures" in xl.sheet_names
 
 
+def test_lire_totaux_comptes(fichier_gl):
+    totaux = lire_totaux_comptes(fichier_gl)
+    assert list(totaux["compte"]) == ["60220100", "70621000"]
+    c = totaux[totaux["compte"] == "60220100"].iloc[0]
+    assert c["total_debit"] == 390.54
+    assert c["libelle_compte"] == "FOURN CONSOMMABLES JARDIN"
+
+
 def test_upload_gl_web(fichier_gl):
     app.config["TESTING"] = True
     with app.test_client() as client:
@@ -70,7 +80,32 @@ def test_upload_gl_web(fichier_gl):
             reponse = client.post("/upload", data={"fichier": (f, "gl.xlsx")})
         body = reponse.get_data(as_text=True)
         assert reponse.status_code == 200
+        assert 'name="comptes"' in body
         assert "60220100" in body and "FOURN CONSOMMABLES" in body
+
+
+def test_generer_comptes_coches_web(fichier_gl):
+    import re
+    app.config["TESTING"] = True
+    with app.test_client() as client:
+        with open(fichier_gl, "rb") as f:
+            reponse = client.post("/upload", data={"fichier": (f, "gl.xlsx")})
+        token = re.search(r'name="token" value="([a-f0-9]+)"', reponse.get_data(as_text=True)).group(1)
+        reponse = client.post("/generer", data={"token": token, "comptes": ["60220100"]})
+        body = reponse.get_data(as_text=True)
+        assert reponse.status_code == 200
+        assert "60220100" in body and "70621000" not in body
+
+
+def test_generer_sans_compte_web(fichier_gl):
+    import re
+    app.config["TESTING"] = True
+    with app.test_client() as client:
+        with open(fichier_gl, "rb") as f:
+            reponse = client.post("/upload", data={"fichier": (f, "gl.xlsx")})
+        token = re.search(r'name="token" value="([a-f0-9]+)"', reponse.get_data(as_text=True)).group(1)
+        reponse = client.post("/generer", data={"token": token}, follow_redirects=True)
+        assert "Cochez au moins un compte" in reponse.get_data(as_text=True)
 
 
 @pytest.fixture

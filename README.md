@@ -49,9 +49,10 @@ Le fichier Excel généré contient trois feuilles : `Récap par client`, `Réca
 ## Format grand livre comptable (Cegid)
 
 Si le fichier est un export de grand livre (colonnes `Débit`, `Crédit`, `Solde` détectées,
-en-têtes souvent en ligne 4), l'outil produit à la place un fichier avec deux feuilles :
-`Récap par compte` (nb d'écritures, total débit, total crédit, solde final par compte) et
-`Écritures` (détail des écritures, lignes « Total ... » exclues).
+en-têtes souvent en ligne 4), l'outil affiche d'abord la liste des lignes
+« Total compte … » avec une **case à cocher par compte**. Après validation, il produit un
+fichier avec deux feuilles : `Récap par compte` (comptes cochés uniquement : nb d'écritures,
+total débit, total crédit, solde final) et `Écritures` (détail des écritures correspondantes).
 
 ## Tests
 
