@@ -3,7 +3,18 @@
 Petite application web qui transforme un fichier Excel de ventes/prestations en un
 fichier Excel récapitulatif de refacturation (totaux HT, TVA et TTC par client et par mois).
 
-## Installation
+## Lancement en un clic (Windows, sans ligne de commande)
+
+1. **Installer Python une fois pour toutes** : https://www.python.org/downloads/
+   Pendant l'installation, **cochez la case « Add python.exe to PATH »**.
+2. **Télécharger le projet** : cliquez sur
+   https://github.com/stephanechabanne59/outil-refacturation/archive/refs/heads/main.zip
+   puis décompressez le ZIP téléchargé (clic droit → « Extraire tout »).
+3. **Double-cliquer sur `lancer.bat`** dans le dossier extrait : les dépendances
+   s'installent automatiquement et le navigateur s'ouvre tout seul sur l'explorateur Excel
+   (http://127.0.0.1:5000/explorateur). Pour arrêter : fermer la fenêtre noire.
+
+## Installation (ligne de commande)
 
 ```bash
 pip install -r requirements.txt
