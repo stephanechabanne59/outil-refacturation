@@ -1,0 +1,175 @@
+import unicodedata
+
+import pandas as pd
+
+SYNONYMES = {
+    "date": [
+        "date", "date facture", "date de facture", "date emission",
+        "date de vente", "date operation", "date de prestation",
+    ],
+    "client": [
+        "client", "nom client", "raison sociale", "customer",
+        "societe", "acheteur", "payeur",
+    ],
+    "description": [
+        "description", "prestation", "libelle", "designation",
+        "article", "produit", "service", "intitule", "detail",
+    ],
+    "quantite": ["quantite", "qte", "qty", "nombre", "nb"],
+    "prix_unitaire": [
+        "prix unitaire ht", "prix unitaire", "pu ht", "pu", "tarif",
+    ],
+    "montant_ht": [
+        "montant ht", "total ht", "montant total ht", "prix total ht",
+        "sous total ht", "ht",
+    ],
+    "montant_tva": ["montant tva", "total tva", "tva montant"],
+    "taux_tva": [
+        "taux tva", "taux de tva", "taux de la tva", "taux", "vat",
+        "tva %", "tva",
+    ],
+}
+
+TAUX_TVA_DEFAUT = 20.0
+
+
+def _normaliser_texte(texte):
+    texte = unicodedata.normalize("NFKD", str(texte))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return " ".join("".join(c if c.isalnum() else " " for c in texte.lower()).split())
+
+
+def detecter_colonnes(df):
+    entetes = {_normaliser_texte(c): c for c in df.columns}
+    mapping = {}
+    for champ, synonymes in SYNONYMES.items():
+        trouve = None
+        for syn in synonymes:
+            if syn in entetes:
+                trouve = entetes[syn]
+                break
+        if trouve is None:
+            for syn in synonymes:
+                for entete_norm, original in entetes.items():
+                    if syn in entete_norm and original not in mapping.values():
+                        trouve = original
+                        break
+                if trouve is not None:
+                    break
+        if trouve is not None:
+            mapping[champ] = trouve
+    return mapping
+
+
+def normaliser(df):
+    out = df.copy()
+    out["date"] = pd.to_datetime(out["date"], errors="coerce", dayfirst=True)
+    for champ in ["quantite", "prix_unitaire", "montant_ht", "montant_tva", "taux_tva"]:
+        out[champ] = pd.to_numeric(out[champ], errors="coerce")
+    out["quantite"] = out["quantite"].fillna(1)
+    out["montant_ht"] = out["montant_ht"].fillna(out["quantite"] * out["prix_unitaire"])
+    out["prix_unitaire"] = out["prix_unitaire"].fillna(
+        out["montant_ht"] / out["quantite"].replace(0, pd.NA)
+    )
+    out["taux_tva"] = out["taux_tva"].apply(
+        lambda t: t * 100 if pd.notna(t) and 0 < t <= 1 else t
+    )
+    derive = out["montant_tva"] / out["montant_ht"].replace(0, pd.NA) * 100
+    out["taux_tva"] = out["taux_tva"].fillna(derive).fillna(TAUX_TVA_DEFAUT)
+    out["montant_tva"] = out["montant_tva"].fillna(
+        out["montant_ht"] * out["taux_tva"] / 100
+    )
+    out["ttc"] = out["montant_ht"] + out["montant_tva"]
+    out["client"] = (
+        out["client"].fillna("Client non renseigne").astype(str).str.strip()
+    )
+    return out
+
+
+def lire_excel(chemin):
+    df = pd.read_excel(chemin)
+    mapping = detecter_colonnes(df)
+    if not any(c in mapping for c in ["client", "description", "montant_ht"]):
+        raise ValueError(
+            "Aucune colonne reconnue (client, prestation, montant...). "
+            "Vérifiez les en-têtes du fichier."
+        )
+    data = pd.DataFrame(index=df.index)
+    for champ in SYNONYMES:
+        data[champ] = df[mapping[champ]] if champ in mapping else pd.NA
+    return normaliser(data)
+
+
+def recap_par_client(df):
+    recap = (
+        df.groupby("client")
+        .agg(
+            nb_lignes=("montant_ht", "size"),
+            total_ht=("montant_ht", "sum"),
+            total_tva=("montant_tva", "sum"),
+            total_ttc=("ttc", "sum"),
+        )
+        .reset_index()
+        .sort_values("total_ttc", ascending=False)
+        .reset_index(drop=True)
+    )
+    return recap
+
+
+def recap_par_mois(df):
+    d = df.dropna(subset=["date"])
+    if d.empty:
+        return None
+    periode = d["date"].dt.to_period("M").astype(str)
+    recap = (
+        d.groupby(periode)
+        .agg(
+            nb_lignes=("montant_ht", "size"),
+            total_ht=("montant_ht", "sum"),
+            total_tva=("montant_tva", "sum"),
+            total_ttc=("ttc", "sum"),
+        )
+        .reset_index()
+        .rename(columns={"date": "periode"})
+    )
+    return recap
+
+
+def generer_excel_recap(df, chemin_sortie):
+    recap_client = recap_par_client(df)
+    recap_mois = recap_par_mois(df)
+    with pd.ExcelWriter(chemin_sortie, engine="xlsxwriter") as writer:
+        recap_client.to_excel(writer, sheet_name="Récap par client", index=False)
+        if recap_mois is not None:
+            recap_mois.to_excel(writer, sheet_name="Récap par mois", index=False)
+        df.to_excel(writer, sheet_name="Détail", index=False)
+        workbook = writer.book
+        fmt_entete = workbook.add_format({"bold": True, "bg_color": "#D9E1F2", "border": 1})
+        fmt_monnaie = workbook.add_format({"num_format": "#,##0.00 €"})
+        fmt_date = workbook.add_format({"num_format": "dd/mm/yyyy"})
+        fmt_taux = workbook.add_format({"num_format": "0.0\\ %"})
+        for feuille, colonnes in {
+            "Récap par client": {
+                "nb_lignes": (None, 12), "total_ht": (fmt_monnaie, 16),
+                "total_tva": (fmt_monnaie, 16), "total_ttc": (fmt_monnaie, 16),
+            },
+            "Récap par mois": {
+                "nb_lignes": (None, 12), "total_ht": (fmt_monnaie, 16),
+                "total_tva": (fmt_monnaie, 16), "total_ttc": (fmt_monnaie, 16),
+            },
+            "Détail": {
+                "date": (fmt_date, 12), "quantite": (None, 10),
+                "prix_unitaire": (fmt_monnaie, 14), "montant_ht": (fmt_monnaie, 14),
+                "taux_tva": (fmt_taux, 10), "montant_tva": (fmt_monnaie, 14),
+                "ttc": (fmt_monnaie, 14),
+            },
+        }.items():
+            if feuille not in writer.sheets:
+                continue
+            ws = writer.sheets[feuille]
+            df_feuille = {"Récap par client": recap_client, "Récap par mois": recap_mois, "Détail": df}[feuille]
+            for idx, col in enumerate(df_feuille.columns):
+                ws.write(0, idx, col, fmt_entete)
+                fmt, largeur = colonnes.get(col, (None, 22))
+                ws.set_column(idx, idx, largeur, fmt)
+    return chemin_sortie

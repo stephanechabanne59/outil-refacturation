@@ -1,0 +1,49 @@
+# Outil de refacturation
+
+Petite application web qui transforme un fichier Excel de ventes/prestations en un
+fichier Excel récapitulatif de refacturation (totaux HT, TVA et TTC par client et par mois).
+
+## Installation
+
+```bash
+pip install -r requirements.txt
+```
+
+## Lancement
+
+```bash
+python app.py
+```
+
+Puis ouvrir http://127.0.0.1:5000, déposer le fichier Excel et télécharger le récapitulatif.
+
+## Format du fichier Excel attendu
+
+Les en-têtes sont détectés automatiquement (accents et casse ignorés). Colonnes reconnues :
+
+| Champ | Exemples d'en-têtes reconnus |
+|---|---|
+| Date | `Date`, `Date de facture`, `Date de vente` |
+| Client | `Client`, `Nom client`, `Raison sociale` |
+| Description | `Prestation`, `Description`, `Libellé`, `Produit` |
+| Quantité | `Quantité`, `Qté`, `Qty` |
+| Prix unitaire HT | `Prix unitaire HT`, `PU HT`, `Tarif` |
+| Montant HT | `Montant HT`, `Total HT` |
+| Montant TVA | `Montant TVA`, `Total TVA` |
+| Taux de TVA | `Taux de TVA`, `TVA` (20 ou 0,20) |
+
+Règles de calcul :
+
+- Si le montant HT manque, il est calculé `Quantité × Prix unitaire HT` (quantité = 1 par défaut).
+- Si le taux de TVA manque, il vaut 20 % (sauf si un montant de TVA est fourni, auquel cas le taux est déduit).
+- Un taux saisi entre 0 et 1 (ex : 0,20) est interprété comme un pourcentage (20 %).
+
+## Résultat
+
+Le fichier Excel généré contient trois feuilles : `Récap par client`, `Récap par mois` et `Détail`.
+
+## Tests
+
+```bash
+pytest
+```
