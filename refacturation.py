@@ -86,8 +86,26 @@ def normaliser(df):
     return out
 
 
-def lire_excel(chemin):
-    df = pd.read_excel(chemin)
+def detecter_ligne_entetes(df_brut, max_lignes=15):
+    for i in range(min(max_lignes, len(df_brut))):
+        candidats = pd.DataFrame(columns=df_brut.iloc[i].astype(str))
+        mapping = detecter_colonnes(candidats)
+        if len(mapping) >= 2 and any(
+            c in mapping for c in ["client", "montant_ht", "description"]
+        ):
+            return i
+    return 0
+
+
+def lire_excel(chemin, ligne_entetes=None):
+    brut = pd.read_excel(chemin, header=None)
+    if ligne_entetes is None:
+        index_entete = detecter_ligne_entetes(brut)
+    else:
+        index_entete = max(0, int(ligne_entetes) - 1)
+    df = brut.iloc[index_entete + 1:].copy()
+    df.columns = brut.iloc[index_entete].values
+    df = df.dropna(how="all").reset_index(drop=True)
     mapping = detecter_colonnes(df)
     if not any(c in mapping for c in ["client", "description", "montant_ht"]):
         raise ValueError(

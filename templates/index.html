@@ -22,6 +22,10 @@
   {% endwith %}
   <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
     <p><input type="file" name="fichier" accept=".xlsx,.xls" required></p>
+    <p>
+      <label for="ligne_entetes">Ligne des en-têtes (laisser vide si détection auto) :</label>
+      <input type="number" id="ligne_entetes" name="ligne_entetes" min="1" placeholder="4" style="width: 80px;">
+    </p>
     <p><button type="submit">Générer le récapitulatif</button></p>
   </form>
   <p class="aide">

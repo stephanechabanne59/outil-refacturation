@@ -40,10 +40,16 @@ def upload():
     if extension not in EXTENSIONS_AUTORISEES:
         flash("Format non supporté : choisissez un fichier .xlsx ou .xls.")
         return redirect(url_for("index"))
+    ligne_entetes = request.form.get("ligne_entetes", "").strip()
+    try:
+        ligne_entetes = int(ligne_entetes) if ligne_entetes else None
+    except ValueError:
+        flash("La ligne des en-têtes doit être un nombre entier.")
+        return redirect(url_for("index"))
     entree = DOSSIER_TRAVAIL / f"entree-{uuid.uuid4().hex}{extension}"
     fichier.save(entree)
     try:
-        df = lire_excel(entree)
+        df = lire_excel(entree, ligne_entetes=ligne_entetes)
         sortie = DOSSIER_TRAVAIL / f"recap-{uuid.uuid4().hex}.xlsx"
         generer_excel_recap(df, sortie)
     except Exception as exc:

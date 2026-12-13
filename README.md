@@ -19,6 +19,10 @@ Puis ouvrir http://127.0.0.1:5000, déposer le fichier Excel et télécharger le
 
 ## Format du fichier Excel attendu
 
+La ligne d'en-têtes est détectée automatiquement (par défaut, la première ligne contenant
+au moins deux colonnes reconnues parmi les 15 premières lignes). Si besoin, vous pouvez
+forcer la ligne des en-têtes dans le formulaire (ex : `4` si les intitulés sont en ligne 4).
+
 Les en-têtes sont détectés automatiquement (accents et casse ignorés). Colonnes reconnues :
 
 | Champ | Exemples d'en-têtes reconnus |

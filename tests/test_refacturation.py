@@ -64,6 +64,35 @@ def test_lire_excel_taux_en_fraction(tmp_path):
     assert out.loc[0, "ttc"] == 120
 
 
+def test_lire_excel_entetes_ligne_4_auto(tmp_path):
+    brut = pd.DataFrame([
+        ["Export ventes 2025", None, None, None, None, None],
+        ["Généré le 01/03/2025", None, None, None, None, None],
+        [None, None, None, None, None, None],
+        ["Date", "Client", "Prestation", "Quantité", "Prix unitaire HT", "Taux de TVA"],
+        ["10/01/2025", "Société A", "Audit", 2, 500, 20],
+    ])
+    chemin = tmp_path / "ligne4.xlsx"
+    brut.to_excel(chemin, index=False, header=False)
+    df = lire_excel(chemin)
+    assert len(df) == 1
+    assert df.loc[0, "client"] == "Société A"
+    assert df.loc[0, "ttc"] == 1200
+
+
+def test_lire_excel_ligne_entetes_explicite(tmp_path):
+    brut = pd.DataFrame([
+        ["Titre", None, None],
+        ["Client", "Montant HT", "Taux de TVA"],
+        ["Société B", 100.0, 20],
+    ])
+    chemin = tmp_path / "ligne2.xlsx"
+    brut.to_excel(chemin, index=False, header=False)
+    df = lire_excel(chemin, ligne_entetes=2)
+    assert len(df) == 1
+    assert df.loc[0, "ttc"] == 120
+
+
 def test_lire_excel_colonnes_inconnues(tmp_path):
     df = pd.DataFrame({"Foo": [1], "Bar": [2]})
     chemin = tmp_path / "inconnu.xlsx"
