@@ -46,6 +46,13 @@ Règles de calcul :
 
 Le fichier Excel généré contient trois feuilles : `Récap par client`, `Récap par mois` et `Détail`.
 
+## Format grand livre comptable (Cegid)
+
+Si le fichier est un export de grand livre (colonnes `Débit`, `Crédit`, `Solde` détectées,
+en-têtes souvent en ligne 4), l'outil produit à la place un fichier avec deux feuilles :
+`Récap par compte` (nb d'écritures, total débit, total crédit, solde final par compte) et
+`Écritures` (détail des écritures, lignes « Total ... » exclues).
+
 ## Tests
 
 ```bash

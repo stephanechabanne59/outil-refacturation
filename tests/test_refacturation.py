@@ -5,9 +5,72 @@ import pytest
 
 from app import app
 from refacturation import (
-    detecter_colonnes, generer_excel_recap, lire_excel, recap_par_client,
-    recap_par_mois,
+    detecter_colonnes, detecter_format, generer_excel_gl, generer_excel_recap,
+    lire_excel, lire_gl, recap_gl_par_compte, recap_par_client, recap_par_mois,
 )
+
+
+@pytest.fixture
+def fichier_gl(tmp_path):
+    brut = pd.DataFrame([
+        ["Grand livre octobre 2026", None, None, None, None, None, None, None, None, None, None, None, None],
+        [None, None, None, None, None, None, None, None, None, None, None, None, None],
+        [None, None, None, None, None, None, None, None, None, None, None, None, None],
+        [None, "Date", "CJ Fol", "Libellé", "Pièce", None, None, None, None, "Débit", None, "Crédit", "Solde"],
+        [None, None, "60220100", "FOURN CONSOMMABLES JARDIN", None, None, None, None, None, None, None, None, None],
+        [None, "20/10/26", "AC  000", "AMENAVRAC ARDOISE", "32/10", None, None, None, None, 212.13, None, None, 212.13],
+        [None, "23/10/26", "AC  000", "AMENAVRAC TOILE", "33/10", None, None, None, None, 114.45, None, None, 326.58],
+        [None, None, None, "Total compte 60220100", None, None, None, None, None, 390.54, None, None, 390.54],
+        [None, None, "70621000", "VENTES PRESTATIONS", None, None, None, None, None, None, None, 1000.0, -1000.0],
+        [None, "31/10/26", "VE  001", "REFAC PRESTATION 10/26", "45/10", None, None, None, None, None, None, 1000.0, -1000.0],
+        [None, None, None, "TOTAL GENERAL", None, None, None, None, None, 390.54, None, 1000.0, -609.46],
+    ])
+    chemin = tmp_path / "gl.xlsx"
+    brut.to_excel(chemin, index=False, header=False)
+    return chemin
+
+
+def test_detecter_format_gl(fichier_gl):
+    assert detecter_format(fichier_gl) == "gl"
+
+
+def test_detecter_format_ventes(fichier_exemple):
+    assert detecter_format(fichier_exemple) == "ventes"
+
+
+def test_lire_gl(fichier_gl):
+    df = lire_gl(fichier_gl)
+    assert len(df) == 3
+    assert set(df["compte"]) == {"60220100", "70621000"}
+    assert df[df["compte"] == "60220100"]["debit"].sum() == 326.58
+    assert "Total" not in " ".join(df["libelle"].astype(str))
+
+
+def test_recap_gl_par_compte(fichier_gl):
+    recap = recap_gl_par_compte(lire_gl(fichier_gl))
+    c = recap[recap["compte"] == "60220100"].iloc[0]
+    assert c["nb_ecritures"] == 2
+    assert c["total_debit"] == 326.58
+    v = recap[recap["compte"] == "70621000"].iloc[0]
+    assert v["total_credit"] == 1000.0
+
+
+def test_generer_excel_gl(fichier_gl, tmp_path):
+    sortie = tmp_path / "recap_gl.xlsx"
+    generer_excel_gl(lire_gl(fichier_gl), sortie)
+    xl = pd.ExcelFile(sortie)
+    assert "Récap par compte" in xl.sheet_names
+    assert "Écritures" in xl.sheet_names
+
+
+def test_upload_gl_web(fichier_gl):
+    app.config["TESTING"] = True
+    with app.test_client() as client:
+        with open(fichier_gl, "rb") as f:
+            reponse = client.post("/upload", data={"fichier": (f, "gl.xlsx")})
+        body = reponse.get_data(as_text=True)
+        assert reponse.status_code == 200
+        assert "60220100" in body and "FOURN CONSOMMABLES" in body
 
 
 @pytest.fixture

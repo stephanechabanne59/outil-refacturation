@@ -7,7 +7,10 @@ from flask import (
     Flask, flash, redirect, render_template, request, send_file, url_for,
 )
 
-from refacturation import generer_excel_recap, lire_excel, recap_par_client
+from refacturation import (
+    detecter_format, generer_excel_gl, generer_excel_recap, lire_excel,
+    lire_gl, recap_gl_par_compte, recap_par_client,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-cle-locale-outil-refacturation")
@@ -49,9 +52,38 @@ def upload():
     entree = DOSSIER_TRAVAIL / f"entree-{uuid.uuid4().hex}{extension}"
     fichier.save(entree)
     try:
-        df = lire_excel(entree, ligne_entetes=ligne_entetes)
+        format_detecte = detecter_format(entree, ligne_entetes=ligne_entetes)
         sortie = DOSSIER_TRAVAIL / f"recap-{uuid.uuid4().hex}.xlsx"
-        generer_excel_recap(df, sortie)
+        if format_detecte == "gl":
+            ecritures = lire_gl(entree, ligne_entetes=ligne_entetes)
+            generer_excel_gl(ecritures, sortie)
+            recap = recap_gl_par_compte(ecritures)
+            colonnes = ["Compte", "Libellé", "Nb écritures", "Total débit", "Total crédit", "Solde"]
+            lignes = [
+                [
+                    str(r["compte"]), r["libelle_compte"], int(r["nb_ecritures"]),
+                    _fmt_monnaie(r["total_debit"]), _fmt_monnaie(r["total_credit"]),
+                    _fmt_monnaie(r["solde"]),
+                ]
+                for r in recap.to_dict("records")
+            ]
+            nb_lignes = len(ecritures)
+            titre = "Récapitulatif par compte (grand livre)"
+        else:
+            df = lire_excel(entree, ligne_entetes=ligne_entetes)
+            generer_excel_recap(df, sortie)
+            recap = recap_par_client(df)
+            colonnes = ["Client", "Nb lignes", "Total HT", "TVA", "Total TTC"]
+            lignes = [
+                [
+                    r["client"], int(r["nb_lignes"]),
+                    _fmt_monnaie(r["total_ht"]), _fmt_monnaie(r["total_tva"]),
+                    _fmt_monnaie(r["total_ttc"]),
+                ]
+                for r in recap.to_dict("records")
+            ]
+            nb_lignes = len(df)
+            titre = "Récapitulatif par client"
     except Exception as exc:
         flash(f"Impossible de traiter le fichier : {exc}")
         return redirect(url_for("index"))
@@ -59,19 +91,9 @@ def upload():
         entree.unlink(missing_ok=True)
     token = uuid.uuid4().hex
     RESULTATS[token] = sortie
-    recap = recap_par_client(df)
-    lignes = [
-        {
-            "client": r["client"],
-            "nb_lignes": int(r["nb_lignes"]),
-            "total_ht": _fmt_monnaie(r["total_ht"]),
-            "total_tva": _fmt_monnaie(r["total_tva"]),
-            "total_ttc": _fmt_monnaie(r["total_ttc"]),
-        }
-        for r in recap.to_dict("records")
-    ]
     return render_template(
-        "resultat.html", lignes=lignes, token=token, nb_lignes=len(df)
+        "resultat.html", titre=titre, colonnes=colonnes, lignes=lignes,
+        token=token, nb_lignes=nb_lignes,
     )
 
 

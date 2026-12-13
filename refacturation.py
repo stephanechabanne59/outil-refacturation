@@ -2,7 +2,7 @@ import unicodedata
 
 import pandas as pd
 
-SYNONYMES = {
+SYNONYMES_VENTES = {
     "date": [
         "date", "date facture", "date de facture", "date emission",
         "date de vente", "date operation", "date de prestation",
@@ -29,6 +29,25 @@ SYNONYMES = {
         "tva %", "tva",
     ],
 }
+
+SYNONYMES_GL = {
+    "date": ["date", "date ecriture"],
+    "journal": ["cj fol", "cj", "code journal", "journal"],
+    "description": ["libelle", "intitule", "detail ecriture"],
+    "piece": ["piece", "n piece", "no piece", "ref piece"],
+    "quantite": ["qte", "quantite"],
+    "debit": ["debit", "montant debit"],
+    "credit": ["credit", "montant credit"],
+    "solde": ["solde"],
+}
+
+SYNONYMES = {}
+for source in (SYNONYMES_VENTES, SYNONYMES_GL):
+    for champ, synonymes in source.items():
+        SYNONYMES.setdefault(champ, [])
+        for syn in synonymes:
+            if syn not in SYNONYMES[champ]:
+                SYNONYMES[champ].append(syn)
 
 TAUX_TVA_DEFAUT = 20.0
 
@@ -97,7 +116,7 @@ def detecter_ligne_entetes(df_brut, max_lignes=15):
     return 0
 
 
-def lire_excel(chemin, ligne_entetes=None):
+def _lire_avec_entetes(chemin, ligne_entetes=None):
     brut = pd.read_excel(chemin, header=None)
     if ligne_entetes is None:
         index_entete = detecter_ligne_entetes(brut)
@@ -105,7 +124,19 @@ def lire_excel(chemin, ligne_entetes=None):
         index_entete = max(0, int(ligne_entetes) - 1)
     df = brut.iloc[index_entete + 1:].copy()
     df.columns = brut.iloc[index_entete].values
-    df = df.dropna(how="all").reset_index(drop=True)
+    return df.dropna(how="all").reset_index(drop=True)
+
+
+def detecter_format(chemin, ligne_entetes=None):
+    df = _lire_avec_entetes(chemin, ligne_entetes)
+    mapping = detecter_colonnes(df)
+    if "debit" in mapping and "credit" in mapping:
+        return "gl"
+    return "ventes"
+
+
+def lire_excel(chemin, ligne_entetes=None):
+    df = _lire_avec_entetes(chemin, ligne_entetes)
     mapping = detecter_colonnes(df)
     if not any(c in mapping for c in ["client", "description", "montant_ht"]):
         raise ValueError(
@@ -113,9 +144,69 @@ def lire_excel(chemin, ligne_entetes=None):
             "Vérifiez les en-têtes du fichier."
         )
     data = pd.DataFrame(index=df.index)
-    for champ in SYNONYMES:
+    for champ in SYNONYMES_VENTES:
         data[champ] = df[mapping[champ]] if champ in mapping else pd.NA
     return normaliser(data)
+
+
+def lire_gl(chemin, ligne_entetes=None):
+    df = _lire_avec_entetes(chemin, ligne_entetes)
+    mapping = detecter_colonnes(df)
+    requis = ["date", "journal", "description", "debit", "credit", "solde"]
+    manquants = [c for c in requis if c not in mapping]
+    if manquants:
+        raise ValueError(
+            "Format grand livre incomplet, colonnes manquantes : "
+            + ", ".join(manquants)
+        )
+    ecritures = []
+    compte = None
+    libelle_compte = None
+    for _, r in df.iterrows():
+        journal = r[mapping["journal"]]
+        libelle = r[mapping["description"]]
+        date = r[mapping["date"]]
+        if pd.notna(journal) and pd.isna(date) and str(journal).replace(" ", "").isdigit():
+            compte = str(journal).strip()
+            libelle_compte = str(libelle).strip() if pd.notna(libelle) else ""
+            continue
+        if pd.notna(libelle) and str(libelle).strip().lower().startswith("total"):
+            continue
+        if pd.isna(date):
+            continue
+        piece = r[mapping["piece"]] if "piece" in mapping else None
+        ecritures.append({
+            "compte": compte,
+            "libelle_compte": libelle_compte,
+            "date": pd.to_datetime(date, errors="coerce", dayfirst=True),
+            "journal": str(journal).strip() if pd.notna(journal) else "",
+            "libelle": str(libelle).strip() if pd.notna(libelle) else "",
+            "piece": str(piece).strip() if pd.notna(piece) else "",
+            "debit": pd.to_numeric(r[mapping["debit"]], errors="coerce"),
+            "credit": pd.to_numeric(r[mapping["credit"]], errors="coerce"),
+            "solde": pd.to_numeric(r[mapping["solde"]], errors="coerce"),
+        })
+    out = pd.DataFrame(ecritures)
+    if out.empty:
+        raise ValueError("Aucune écriture trouvée dans le grand livre.")
+    out["debit"] = out["debit"].fillna(0)
+    out["credit"] = out["credit"].fillna(0)
+    return out
+
+
+def recap_gl_par_compte(df):
+    return (
+        df.groupby(["compte", "libelle_compte"], dropna=False)
+        .agg(
+            nb_ecritures=("debit", "size"),
+            total_debit=("debit", "sum"),
+            total_credit=("credit", "sum"),
+            solde=("solde", "last"),
+        )
+        .reset_index()
+        .sort_values("compte")
+        .reset_index(drop=True)
+    )
 
 
 def recap_par_client(df):
@@ -189,5 +280,33 @@ def generer_excel_recap(df, chemin_sortie):
             for idx, col in enumerate(df_feuille.columns):
                 ws.write(0, idx, col, fmt_entete)
                 fmt, largeur = colonnes.get(col, (None, 22))
+                ws.set_column(idx, idx, largeur, fmt)
+    return chemin_sortie
+
+
+def generer_excel_gl(df_ecritures, chemin_sortie):
+    recap = recap_gl_par_compte(df_ecritures)
+    with pd.ExcelWriter(chemin_sortie, engine="xlsxwriter") as writer:
+        recap.to_excel(writer, sheet_name="Récap par compte", index=False)
+        df_ecritures.to_excel(writer, sheet_name="Écritures", index=False)
+        workbook = writer.book
+        fmt_entete = workbook.add_format({"bold": True, "bg_color": "#D9E1F2", "border": 1})
+        fmt_monnaie = workbook.add_format({"num_format": "#,##0.00 €"})
+        fmt_date = workbook.add_format({"num_format": "dd/mm/yyyy"})
+        for feuille, colonnes in {
+            "Récap par compte": {
+                "nb_ecritures": (None, 12), "total_debit": (fmt_monnaie, 14),
+                "total_credit": (fmt_monnaie, 14), "solde": (fmt_monnaie, 14),
+            },
+            "Écritures": {
+                "date": (fmt_date, 12), "debit": (fmt_monnaie, 14),
+                "credit": (fmt_monnaie, 14), "solde": (fmt_monnaie, 14),
+            },
+        }.items():
+            ws = writer.sheets[feuille]
+            df_feuille = {"Récap par compte": recap, "Écritures": df_ecritures}[feuille]
+            for idx, col in enumerate(df_feuille.columns):
+                ws.write(0, idx, col, fmt_entete)
+                fmt, largeur = colonnes.get(col, (None, 24))
                 ws.set_column(idx, idx, largeur, fmt)
     return chemin_sortie

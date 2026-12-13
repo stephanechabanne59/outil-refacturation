@@ -2,42 +2,34 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>Récapitulatif de refacturation</title>
+  <title>{{ titre }}</title>
   <style>
-    body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 16px; }
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 16px; }
     h1 { color: #1f3864; }
     table { border-collapse: collapse; width: 100%; margin: 20px 0; }
     th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: right; }
     th { background: #d9e1f2; text-align: left; }
     td:first-child, th:first-child { text-align: left; }
-    .actions a { display: inline-block; background: #1f3864; color: #fff; padding: 10px 18px; border-radius: 6px; text-decoration: none; }
+    .actions a { display: inline-block; background: #1f3864; color: #fff; padding: 10px 18px; border-radius: 6px; text-decoration: none; margin-right: 8px; }
     .actions a:hover { background: #2e4d8f; }
   </style>
 </head>
 <body>
-  <h1>Récapitulatif par client</h1>
-  <p>{{ nb_lignes }} ligne(s) traitée(s), {{ lignes|length }} client(s).</p>
+  <h1>{{ titre }}</h1>
+  <p>{{ nb_lignes }} ligne(s) traitée(s), {{ lignes|length }} groupe(s).</p>
   <table>
     <thead>
-      <tr>
-        <th>Client</th><th>Nb lignes</th><th>Total HT</th><th>TVA</th><th>Total TTC</th>
-      </tr>
+      <tr>{% for colonne in colonnes %}<th>{{ colonne }}</th>{% endfor %}</tr>
     </thead>
     <tbody>
       {% for ligne in lignes %}
-      <tr>
-        <td>{{ ligne.client }}</td>
-        <td>{{ ligne.nb_lignes }}</td>
-        <td>{{ ligne.total_ht }}</td>
-        <td>{{ ligne.total_tva }}</td>
-        <td>{{ ligne.total_ttc }}</td>
-      </tr>
+      <tr>{% for valeur in ligne %}<td>{{ valeur }}</td>{% endfor %}</tr>
       {% endfor %}
     </tbody>
   </table>
   <p class="actions">
     <a href="{{ url_for('download', token=token) }}">Télécharger le fichier Excel récapitulatif</a>
-    &nbsp;<a href="{{ url_for('index') }}">Traiter un autre fichier</a>
+    <a href="{{ url_for('index') }}">Traiter un autre fichier</a>
   </p>
 </body>
 </html>
