@@ -3,6 +3,20 @@
 Petite application web qui transforme un fichier Excel de ventes/prestations en un
 fichier Excel récapitulatif de refacturation (totaux HT, TVA et TTC par client et par mois).
 
+## Explorateur Excel autonome — AUCUNE installation requise
+
+Le fichier **`explorateur-excel.html`** est une application complète contenue dans un seul
+fichier HTML : téléchargez-le, double-cliquez dessus et il s'ouvre dans votre navigateur.
+Aucune installation de Python, de Git ou de quoi que ce soit. Vos fichiers Excel restent
+sur votre ordinateur (tout est traité localement, dans le navigateur).
+
+1. Téléchargez `explorateur-excel.html` (sur GitHub : ouvrez le fichier puis cliquez sur
+   « Raw », ou téléchargez le ZIP du projet et extrayez-le).
+2. Double-cliquez sur `explorateur-excel.html`.
+3. Choisissez un fichier `.xlsx`, puis : aperçu des feuilles, renommage de colonnes,
+   sélection des colonnes, remplissage des vides, suppression des doublons, et
+   téléchargement du résultat en `.xlsx`, `.csv` (point-virgule, UTF-8) ou `.json`.
+
 ## Lancement en un clic (Windows, sans ligne de commande)
 
 1. **Installer Python une fois pour toutes** : https://www.python.org/downloads/
